@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "628491068646",
+    "project_id": "smart-scheduling-platform",
+    "storage_bucket": "smart-scheduling-platform.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:628491068646:android:3a0dd9a3c0f56bf202c727",
+        "android_client_info": {
+          "package_name": "com.example.smart_scheduling_platform"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAkOMgfBhaSYRt7J6Q3A9v72nTmpgOrSyg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
