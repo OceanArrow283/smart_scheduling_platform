@@ -113,6 +113,7 @@ class _AddLessonScreenState extends State<AddLessonScreen> {
       );
 
       if (widget.originalLesson != null) {
+        // --- ▼▼▼ ここからが変更箇所 ▼▼▼ ---
         // 振替授業の場合
         final batch = FirebaseFirestore.instance.batch();
         final newLessonRef = FirebaseFirestore.instance
@@ -122,6 +123,7 @@ class _AddLessonScreenState extends State<AddLessonScreen> {
             .collection('lessons')
             .doc(widget.originalLesson!.id);
 
+        // 新しい振替授業を作成
         batch.set(newLessonRef, {
           'date': Timestamp.fromDate(finalDateTime),
           'studentId': _selectedStudent!.id,
@@ -136,11 +138,46 @@ class _AddLessonScreenState extends State<AddLessonScreen> {
           'updatedAt': FieldValue.serverTimestamp(),
         });
 
-        batch.update(originalLessonRef, {'attendanceStatus': '振替済'});
+        // ★★★ 変更点①: まずはバッチをコミットして振替授業を作成する ★★★
         await batch.commit();
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('振替授業を登録しました。')));
+
+        if (!mounted) return;
+
+        // ★★★ 変更点②: 元の授業の扱いをユーザーに確認するダイアログを表示 ★★★
+        final deleteOriginal = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false, // ダイアログ外のタップで閉じないようにする
+          builder: (context) => AlertDialog(
+            title: const Text('振替授業の登録完了'),
+            content: const Text('元の欠席授業をどうしますか？'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('「振替済」として残す'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('削除する'),
+              ),
+            ],
+          ),
+        );
+
+        // ★★★ 変更点③: ユーザーの選択に応じて処理を分岐 ★★★
+        if (deleteOriginal == true) {
+          // 元の授業を削除
+          await originalLessonRef.delete();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('振替授業を登録し、元の授業を削除しました。')),
+          );
+        } else {
+          // 元の授業を「振替済」に更新
+          await originalLessonRef.update({'attendanceStatus': '振替済'});
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('振替授業を登録しました。')));
+        }
       } else {
         // 単発授業の場合
         await FirebaseFirestore.instance.collection('lessons').add({

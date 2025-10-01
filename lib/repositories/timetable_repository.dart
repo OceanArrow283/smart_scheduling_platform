@@ -237,7 +237,16 @@ class TimetableRepository {
       batch.set(docRef, {
         'date': Timestamp.fromDate(date),
         'availableSlotIds': slotIds,
+        'userId': userId, // ★ 追加: 誰のデータか分かるようにIDを保存
       });
+    }
+
+    // 期間内の他のデータを一度削除
+    final existingDocs = await dailySlotsCollection.get();
+    for (var doc in existingDocs.docs) {
+      if (!dailySlotsMap.keys.contains(doc.id)) {
+        batch.delete(doc.reference);
+      }
     }
 
     // 最後に、親ドキュメントの更新日時も記録

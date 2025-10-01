@@ -14,6 +14,7 @@ import '../models/instructor_model.dart';
 import '../models/timeslot_model.dart';
 import '../providers/timetable_provider.dart';
 import 'package:smart_scheduling_platform/screens/lesson_detail_screen.dart';
+import '../models/daily_availability_model.dart'; // ★ 追加: 日別可能時間モデル
 
 /// ★ グローバルProvider: 日別の授業
 final dailyLessonsProvider = StreamProvider.autoDispose
@@ -32,43 +33,23 @@ final dailyLessonsProvider = StreamProvider.autoDispose
           );
     });
 
-/// ★ グローバルProvider: 未配置授業（生徒＋科目必須、講師未定）
-final unassignedLessonsProvider = StreamProvider.autoDispose<List<Lesson>>((
-  ref,
-) {
-  return FirebaseFirestore.instance
-      .collection('lessons')
-      .snapshots()
-      .map(
-        (snapshot) => snapshot.docs
-            .map((doc) => Lesson.fromFirestore(doc))
-            .where((lesson) {
-              final hasStudent = lesson.studentId.isNotEmpty;
-              final hasSubject = lesson.subjectId.isNotEmpty;
-              final unassignedInstructor = lesson.instructorId.isEmpty;
-              return hasStudent && hasSubject && unassignedInstructor;
-            })
-            .toList(),
-      );
-});
-
-/// ★ グローバルProvider: 欠席授業
-/// Firestore に英語/日本語が混在している可能性に対応するため、
-/// ここでは全件スナップショットを受け取ってクライアント側でフィルタしています。
-final absentLessonsProvider = StreamProvider.autoDispose<List<Lesson>>((ref) {
-  return FirebaseFirestore.instance.collection('lessons').snapshots().map((
-    snapshot,
-  ) {
-    return snapshot.docs.map((doc) => Lesson.fromFirestore(doc)).where((
-      lesson,
-    ) {
-      // attendanceStatus が英語 'absent' や日本語 '欠席' など混在しているケースに対応
-      final s = lesson.attendanceStatus;
-      final lower = s.toLowerCase();
-      return lower == 'absent' || s == '欠席';
-    }).toList();
-  });
-});
+// ★ 追加: 特定の日の「全員の」可能時間を一度に取得するProvider
+final dailyAvailabilitiesForDateProvider = StreamProvider.autoDispose
+    .family<List<DailyAvailability>, DateTime>((ref, date) {
+      final startOfDay = DateTime(date.year, date.month, date.day);
+      // 'daily_slots'コレクションを横断的に検索して、指定された日付のデータを全て取得します
+      return FirebaseFirestore.instance
+          .collectionGroup('daily_slots')
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
+          .orderBy('date')
+          .orderBy('userId')
+          .snapshots()
+          .map(
+            (snapshot) => snapshot.docs
+                .map((doc) => DailyAvailability.fromFirestore(doc))
+                .toList(),
+          );
+    });
 
 class MasterTimetableScreen extends ConsumerStatefulWidget {
   const MasterTimetableScreen({super.key});
@@ -76,6 +57,17 @@ class MasterTimetableScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<MasterTimetableScreen> createState() =>
       _MasterTimetableScreenState();
+}
+
+// ★ 追加: 配置可能かの状態を定義する
+enum PlacementStatus {
+  valid, // 配置可能
+  instructorUnavailable, // 講師がNG
+  studentUnavailable, // 生徒がNG
+  sameCell, // 同じコマへの移動
+  subjectMismatch, // 講師がその科目を指導できない
+  capacityExceeded, // 2名を超えている
+  studentConflict, // 生徒のダブルブッキング
 }
 
 class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
@@ -151,6 +143,44 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
         .collection('lessons')
         .doc(lesson.id)
         .delete();
+  }
+
+  // ignore: unused_element
+  Future<void> _assignUnassignedLesson(
+    Lesson lesson,
+    String newInstructorId,
+    String newTimeslotId,
+    DateTime date,
+  ) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('lessons')
+          .doc(lesson.id)
+          .update({
+            'instructorId': newInstructorId,
+            'timeslotId': newTimeslotId,
+            'date': Timestamp.fromDate(date), // 日付も更新
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('授業を配置しました。'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('授業の配置中にエラーが発生しました: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   // ★ 追加: ドラッグ＆ドロップで授業を移動させるためのメソッド
@@ -276,6 +306,101 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
     );
   }
 
+  // ignore: unused_element
+  PlacementStatus _checkPlacementValidity({
+    required Lesson draggedLesson,
+    required Instructor targetInstructor,
+    required Timeslot targetTimeslot,
+    // ユーザーIDをキーにした可能時間Mapを引数に取る
+    required Map<String, List<String>> userAvailabilityMap,
+    required List<Lesson> allLessons, // ★ 追加: 全授業リストを引数に
+  }) {
+    // 同じ場所へのドロップは有効とする
+    if (draggedLesson.instructorId == targetInstructor.id &&
+        draggedLesson.timeslotId == targetTimeslot.id) {
+      return PlacementStatus.sameCell;
+    }
+
+    // ルール①: 講師の勤務可能時間をチェック
+    final instructorSlots = userAvailabilityMap[targetInstructor.id] ?? [];
+    if (!instructorSlots.contains(targetTimeslot.id)) {
+      return PlacementStatus.instructorUnavailable;
+    }
+
+    // ルール①: 生徒の受講可能時間をチェック
+    final studentSlots = userAvailabilityMap[draggedLesson.studentId] ?? [];
+    if (!studentSlots.contains(targetTimeslot.id)) {
+      return PlacementStatus.studentUnavailable;
+    }
+    // ルール②: 講師の指導可能科目をチェック
+    if (!targetInstructor.teachableSubjectIds.contains(
+      draggedLesson.subjectId,
+    )) {
+      return PlacementStatus.subjectMismatch;
+    }
+    // 移動先のコマに既に存在する授業をリストアップ
+    final lessonsInTargetCell = allLessons
+        .where(
+          (l) =>
+              l.instructorId == targetInstructor.id &&
+              l.timeslotId == targetTimeslot.id,
+        )
+        .toList();
+    // ルール③: 2名を超えていないか (1対2指導の担保)
+    if (lessonsInTargetCell.length >= 2) {
+      return PlacementStatus.capacityExceeded;
+    }
+    // ルール④: 生徒が同じ時間帯に他の授業を持っていないか (ダブルブッキング防止)
+    final studentHasConflict = allLessons.any(
+      (l) =>
+          l.studentId == draggedLesson.studentId &&
+          l.timeslotId == targetTimeslot.id &&
+          // 自分自身の移動元はチェック対象外にする
+          l.id != draggedLesson.id,
+    );
+    if (studentHasConflict) {
+      return PlacementStatus.studentConflict;
+    }
+
+    // 全てのチェックをクリア
+    return PlacementStatus.valid;
+  }
+
+  // ★ 追加: 警告メッセージを表示するメソッド
+  void _showWarningSnackBar(PlacementStatus status) {
+    String message;
+    switch (status) {
+      case PlacementStatus.instructorUnavailable:
+        message = 'エラー: 講師がこの時間に勤務できません。';
+        break;
+      case PlacementStatus.studentUnavailable:
+        message = 'エラー: 生徒がこの時間に受講できません。';
+        break;
+      case PlacementStatus.subjectMismatch:
+        message = 'エラー: 講師はこの科目を指導できません。';
+        break;
+      case PlacementStatus.capacityExceeded:
+        message = 'エラー: このコマは既に満員です（2名まで）。';
+        break;
+      case PlacementStatus.studentConflict:
+        message = 'エラー: この生徒は、既にこの時間に他の授業があります。';
+        break;
+      default:
+        message = '不明なエラーにより配置できませんでした。';
+    }
+
+    // 画面下部にスナックバーでメッセージを表示
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.redAccent,
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(20),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dateStr = DateFormat('yyyy/MM/dd(E)', 'ja_JP').format(_focusedDate);
@@ -285,13 +410,17 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
     final subjectsAsync = ref.watch(subjectsProvider);
     final instructorsAsync = ref.watch(instructorsProvider);
     final timeslotsAsync = ref.watch(timeslotsProvider);
+    final dailyAvailabilitiesAsync = ref.watch(
+      dailyAvailabilitiesForDateProvider(_focusedDate),
+    );
 
     final isLoading =
         lessonsAsync.isLoading ||
         studentsAsync.isLoading ||
         subjectsAsync.isLoading ||
         instructorsAsync.isLoading ||
-        timeslotsAsync.isLoading;
+        timeslotsAsync.isLoading ||
+        dailyAvailabilitiesAsync.isLoading; // 追加
 
     final hasError =
         lessonsAsync.hasError ||
@@ -299,6 +428,7 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
         subjectsAsync.hasError ||
         instructorsAsync.hasError ||
         timeslotsAsync.hasError;
+    dailyAvailabilitiesAsync.hasError; // 追加
 
     return Scaffold(
       appBar: AppBar(
@@ -335,6 +465,7 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
                     lessonsAsync.value ?? [],
                     studentsAsync.value ?? [],
                     subjectsAsync.value ?? [],
+                    dailyAvailabilitiesAsync.value ?? [], // 追加
                   ),
           ),
           Expanded(flex: 3, child: _buildTaskPanel()),
@@ -350,6 +481,7 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
     List<Lesson> lessons,
     List<Student> students,
     List<Subject> subjects,
+    List<DailyAvailability> dailyAvailabilities, // ★ 引数に追加
   ) {
     const double cellWidth = 150.0;
     const double cellHeight = 80.0;
@@ -363,6 +495,12 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
       lessons.where((l) => l.instructorId.isNotEmpty && l.timeslotId != null),
       (Lesson l) => '${l.instructorId}_${l.timeslotId}',
     );
+
+    // ★ 変更: 講師だけでなく「全ユーザー」の可能時間Mapを作成
+    final userAvailabilityMap = {
+      for (var avail in dailyAvailabilities)
+        avail.userId: avail.availableSlotIds,
+    };
 
     List<TableRow> tableRows = [];
 
@@ -417,20 +555,46 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
             ...timeslots.map((ts) {
               final key = '${instructor.id}_${ts.id}';
               final lessonsInCell = lessonMap[key] ?? [];
+              final availableSlots = userAvailabilityMap[instructor.id] ?? [];
+              final isInstructorAvailable = availableSlots.contains(ts.id);
 
               // ★ 追加: DragTargetで全てのセルをドロップ可能にする
               return DragTarget<Lesson>(
                 builder: (context, candidateData, rejectedData) {
-                  // candidateData: ドラッグ中のデータがこのターゲット上にある場合にデータが入る
-                  final isTarget = candidateData.isNotEmpty;
+                  // ★ ここからロジックを変更
+                  Color backgroundColor = isInstructorAvailable
+                      ? const Color.fromARGB(255, 242, 211, 150)
+                      : Colors.white;
+
+                  // もし授業がドラッグされていたら、配置可能かチェック
+                  if (candidateData.isNotEmpty) {
+                    final draggedLesson = candidateData.first!;
+                    final status = _checkPlacementValidity(
+                      draggedLesson: draggedLesson,
+                      targetInstructor: instructor,
+                      targetTimeslot: ts,
+                      userAvailabilityMap: userAvailabilityMap,
+                      allLessons: lessons, // ★ 追加
+                    );
+
+                    // 判定結果に応じて色を決定
+                    switch (status) {
+                      case PlacementStatus.valid:
+                      case PlacementStatus.sameCell:
+                        backgroundColor = Colors.green[100]!; // 配置可能
+                        break;
+                      default:
+                        backgroundColor = Colors.red[100]!; // 配置不可
+                    }
+                  }
+
                   return Container(
                     width: cellWidth,
                     height: cellHeight,
                     padding: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
                       border: Border.all(color: Colors.grey[300]!),
-                      // ★ 追加: ドラッグ中のコマが上にある場合、枠線の色を変えてフィードバック
-                      color: isTarget ? Colors.lightBlue[50] : null,
+                      color: backgroundColor, // ★ 判定結果の色を適用
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -444,7 +608,7 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
                         );
                         final lessonColor = isAbsent
                             ? Colors.red[100]
-                            : Colors.blue[100];
+                            : const Color.fromARGB(255, 113, 189, 251);
                         final lessonTextStyle = TextStyle(
                           fontSize: 11,
                           decoration: isAbsent
@@ -504,11 +668,25 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
                   );
                 },
                 // ★ onAccept: データがドロップされた時の処理
+                // ★★★ onAccept の処理を変更 ★★★
                 onAccept: (acceptedLesson) {
-                  // 同じ場所へのドロップは何もしない
-                  if (acceptedLesson.instructorId != instructor.id ||
-                      acceptedLesson.timeslotId != ts.id) {
-                    _moveLesson(acceptedLesson, instructor.id, ts.id);
+                  // acceptedLesson は、配置済み授業か未配置授業のどちらか
+
+                  // すでに配置されている授業を、別のコマに移動する場合
+                  if (acceptedLesson.date != null) {
+                    if (acceptedLesson.instructorId != instructor.id ||
+                        acceptedLesson.timeslotId != ts.id) {
+                      _moveLesson(acceptedLesson, instructor.id, ts.id);
+                    }
+                  }
+                  // 未配置の授業を、新しくコマに配置する場合
+                  else {
+                    _assignUnassignedLesson(
+                      acceptedLesson,
+                      instructor.id,
+                      ts.id,
+                      _focusedDate, // 現在表示している日付
+                    );
                   }
                 },
               );
@@ -533,9 +711,11 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
   }
 
   /// 右側のタスクパネル
+  /// 右側のタスクパネル
   Widget _buildTaskPanel() {
-    final unassignedLessonsAsync = ref.watch(unassignedLessonsProvider);
-    final absentLessonsAsync = ref.watch(absentLessonsProvider);
+    // ★ 変更: 正しいProvider名を呼び出します (両方とも"Stream"が付きません)
+    final unassignedLessons = ref.watch(unassignedLessonsProvider);
+    final absentLessons = ref.watch(absentLessonsProvider);
 
     final studentsAsync = ref.watch(studentsProvider);
     final subjectsAsync = ref.watch(subjectsProvider);
@@ -558,27 +738,21 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
                   ? const Center(child: CircularProgressIndicator())
                   : TabBarView(
                       children: [
-                        // 未配置
-                        unassignedLessonsAsync.when(
-                          loading: () =>
-                              const Center(child: CircularProgressIndicator()),
-                          error: (e, s) => const Center(child: Text('読込エラー')),
-                          data: (lessons) => _buildTaskList(
-                            lessons,
-                            studentsAsync.value ?? [],
-                            subjectsAsync.value ?? [],
-                          ),
+                        // ★★★ 変更点 ★★★
+                        // Providerから直接リストが渡されるため、.when() は不要です。
+                        // これで「未定義」エラーが解消されます。
+                        _buildTaskList(
+                          unassignedLessons,
+                          studentsAsync.value ?? [],
+                          subjectsAsync.value ?? [],
                         ),
-                        // 欠席
-                        absentLessonsAsync.when(
-                          loading: () =>
-                              const Center(child: CircularProgressIndicator()),
-                          error: (e, s) => const Center(child: Text('読込エラー')),
-                          data: (lessons) => _buildTaskList(
-                            lessons,
-                            studentsAsync.value ?? [],
-                            subjectsAsync.value ?? [],
-                          ),
+
+                        // ★ こちらはStreamProviderなので、.when() を継続して使用します
+                        // 欠席タブ
+                        _buildTaskList(
+                          absentLessons,
+                          studentsAsync.value ?? [],
+                          subjectsAsync.value ?? [],
                         ),
                       ],
                     ),
@@ -610,27 +784,42 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
         final studentName = studentMap[lesson.studentId] ?? '不明';
         final subjectName = subjectMap[lesson.subjectId] ?? '不明';
 
-        return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: ListTile(
-            title: Text('$studentName / $subjectName'),
-            subtitle: lesson.date != null
-                ? Text(
-                    '元の日付: ${DateFormat('MM/dd').format(lesson.date!)}',
-                    style: const TextStyle(color: Colors.red),
-                  )
-                : const Text('日時・講師 未定'),
-            trailing: const Chip(
-              label: Text('配置する', style: TextStyle(color: Colors.white)),
-              backgroundColor: Color.fromARGB(255, 243, 177, 33),
+        // ★★★ Draggableでラップする ★★★
+        return Draggable<Lesson>(
+          data: lesson, // ドラッグするデータをLessonオブジェクトそのものにする
+          feedback: Material(
+            // ドラッグ中に表示されるウィジェット
+            elevation: 4.0,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              color: Colors.blueAccent,
+              child: Text(
+                '$studentName / $subjectName',
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+              ),
             ),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => AddLessonScreen(originalLesson: lesson),
-                ),
-              );
-            },
+          ),
+          childWhenDragging: const SizedBox.shrink(), // ドラッグ中は元の場所に何も表示しない
+          child: Card(
+            // 通常時に表示されるウィジェット
+            margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: ListTile(
+              title: Text('$studentName / $subjectName'),
+              subtitle: lesson.date != null
+                  ? Text(
+                      '元の日付: ${DateFormat('MM/dd').format(lesson.date!)}',
+                      style: const TextStyle(color: Colors.red),
+                    )
+                  : const Text('日時・講師 未定'),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        AddLessonScreen(originalLesson: lesson),
+                  ),
+                );
+              },
+            ),
           ),
         );
       },

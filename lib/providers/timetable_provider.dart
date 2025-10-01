@@ -64,10 +64,12 @@ final lessonsProvider = StreamProvider.family<List<Lesson>, DateTimeRange>((
 // ★ ファイルの末尾に、以下のProviderを追加してください
 // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
 
-// 全ての授業データを取得するStream（内部でのみ使用）
-final allLessonsStreamProvider = StreamProvider<List<Lesson>>((ref) {
-  final firestore = ref.watch(firestoreProvider);
-  return firestore
+// 【大元】全ての授業データをリアルタイムで監視する、たった一つのStream
+final allLessonsStreamProvider = StreamProvider.autoDispose<List<Lesson>>((
+  ref,
+) {
+  return ref
+      .watch(firestoreProvider)
       .collection('lessons')
       .snapshots()
       .map(
@@ -76,26 +78,36 @@ final allLessonsStreamProvider = StreamProvider<List<Lesson>>((ref) {
       );
 });
 
-// 未配置の授業（dateがnull）のリストだけを提供するProvider
-final unassignedLessonsProvider = Provider<List<Lesson>>((ref) {
-  // allLessonsStreamProviderを監視
-  final asyncLessons = ref.watch(allLessonsStreamProvider);
-
-  // データ（asyncLessons）の状態に応じて返す値を変更
-  return asyncLessons.when(
+// 【派生】大元のStreamを元に、「未配置」の授業リストをリアルタイムで作成
+final unassignedLessonsProvider = Provider.autoDispose<List<Lesson>>((ref) {
+  final lessonsAsync = ref.watch(allLessonsStreamProvider);
+  return lessonsAsync.when(
     data: (lessons) {
-      // データがある場合、dateがnullのものだけをフィルタリングして返す
-      return lessons.where((lesson) => lesson.date == null).toList();
+      // 正しい定義でフィルタリング: 講師が未定で、生徒と科目が入っているもの
+      return lessons.where((lesson) {
+        return lesson.instructorId.isEmpty &&
+            lesson.studentId.isNotEmpty &&
+            lesson.subjectId.isNotEmpty;
+      }).toList();
     },
-    loading: () {
-      // ロード中は空のリストを返す
-      return [];
+    loading: () => [],
+    error: (e, s) => [],
+  );
+});
+
+// 【派生】大元のStreamを元に、「欠席」の授業リストをリアルタイムで作成
+final absentLessonsProvider = Provider.autoDispose<List<Lesson>>((ref) {
+  final lessonsAsync = ref.watch(allLessonsStreamProvider);
+  return lessonsAsync.when(
+    data: (lessons) {
+      // 英語/日本語の揺れに対応したフィルタリング
+      return lessons.where((lesson) {
+        final status = lesson.attendanceStatus.toLowerCase();
+        return status == '欠席' || status == 'absent';
+      }).toList();
     },
-    error: (error, stackTrace) {
-      // エラー時も空のリストを返す
-      print('未配置授業の取得中にエラー: $error');
-      return [];
-    },
+    loading: () => [],
+    error: (e, s) => [],
   );
 });
 // ... (既存のunassignedLessonsProviderなどのコードはそのまま) ...
@@ -198,12 +210,6 @@ final annualCalendarPatternsProvider =
 // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
 // ★ ファイルの末尾に、以下のProviderを追加します
 // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
-
-// 全ての欠席授業リストを提供するProvider
-final absentLessonsProvider = StreamProvider<List<Lesson>>((ref) {
-  final repository = ref.watch(timetableRepositoryProvider);
-  return repository.getAbsentLessons();
-});
 
 // 全ての学年リストを提供するProvider
 final gradesProvider = FutureProvider<List<Grade>>((ref) {

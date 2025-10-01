@@ -183,6 +183,7 @@ class _SetAvailabilityScreenState extends ConsumerState<SetAvailabilityScreen> {
                       id: '',
                       date: day,
                       availableSlotIds: [],
+                      userId: widget.userId, // ★ 追加
                     ),
                   );
                   return eventOnDay.availableSlotIds.isNotEmpty ? [true] : [];
@@ -232,6 +233,7 @@ class _SetAvailabilityScreenState extends ConsumerState<SetAvailabilityScreen> {
           id: '',
           date: _selectedDay!,
           availableSlotIds: [],
+          userId: widget.userId, // ★ 追加
         ),
       );
       currentSelectedIds = availability?.availableSlotIds.toSet() ?? {};
