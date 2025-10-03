@@ -15,6 +15,8 @@ import '../models/timeslot_model.dart';
 import '../providers/timetable_provider.dart';
 import 'package:smart_scheduling_platform/screens/lesson_detail_screen.dart';
 import '../models/daily_availability_model.dart'; // ★ 追加: 日別可能時間モデル
+import '../models/grade_model.dart';
+import '../models/school_model.dart';
 
 /// ★ グローバルProvider: 日別の授業
 final dailyLessonsProvider = StreamProvider.autoDispose
@@ -194,6 +196,94 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
         .collection('lessons')
         .doc(lesson.id)
         .update({'instructorId': newInstructorId, 'timeslotId': newTimeslotId});
+  }
+
+  // ★★★ ここから下をまるごとコピーして貼り付ける ★★★
+  Widget _buildLessonCard(
+    Lesson lesson,
+    List<Student> allStudents,
+    List<Subject> allSubjects,
+    List<Grade> allGrades,
+    List<School> allSchools,
+  ) {
+    // 関連データを検索
+    final student = allStudents.firstWhere(
+      (s) => s.id == lesson.studentId,
+      orElse: () => Student(
+        id: '',
+        name: '不明',
+        gradeId: '',
+        schoolId: '',
+        status: '',
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      ),
+    );
+    final subject = allSubjects.firstWhere(
+      (s) => s.id == lesson.subjectId,
+      orElse: () => Subject(id: '', name: '不明'),
+    );
+    final grade = allGrades.firstWhere(
+      (g) => g.id == student.gradeId,
+      orElse: () => Grade(id: '', name: '不明', orderIndex: 999),
+    );
+    final school = allSchools.firstWhere(
+      (sc) => sc.id == student.schoolId,
+      orElse: () => School(id: '', name: '不明', annualCalendarPatternId: ''),
+    );
+
+    // 授業タイプに応じた色を決定
+    Color lessonTypeColor;
+    switch (lesson.lessonType) {
+      case '講習':
+        lessonTypeColor = Colors.blue;
+        break;
+      case '振替':
+        lessonTypeColor = Colors.orange;
+        break;
+      default:
+        lessonTypeColor = Colors.transparent; // 通常授業は色なし
+    }
+    // 欠席ステータスかどうかを判定
+    final isAbsent = _isAbsentStatus(lesson.attendanceStatus);
+
+    return Card(
+      elevation: 2,
+      margin: const EdgeInsets.all(1),
+      clipBehavior: Clip.hardEdge,
+      // ★ 欠席の場合は背景色を薄い赤に、そうでない場合はデフォルト(白)にする
+      color: isAbsent ? Colors.red[100] : null,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: lessonTypeColor, width: 5)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              // 1行目: 生徒名 (学年)
+              Text(
+                '${student.name} (${grade.name})',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+
+              // 2行目: 科目 [種類] <校舎>
+              Text(
+                '${subject.name}[${lesson.lessonType}] <${school.name}>',
+                style: const TextStyle(fontSize: 11),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// 振替授業を設定する画面に遷移する
@@ -413,6 +503,8 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
     final dailyAvailabilitiesAsync = ref.watch(
       dailyAvailabilitiesForDateProvider(_focusedDate),
     );
+    final gradesAsync = ref.watch(gradesProvider); // ★ 追加
+    final schoolsAsync = ref.watch(schoolsProvider); // ★ 追加
 
     final isLoading =
         lessonsAsync.isLoading ||
@@ -421,6 +513,8 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
         instructorsAsync.isLoading ||
         timeslotsAsync.isLoading ||
         dailyAvailabilitiesAsync.isLoading; // 追加
+    gradesAsync.isLoading || // ★ 追加
+        schoolsAsync.isLoading; // ★ 追加
 
     final hasError =
         lessonsAsync.hasError ||
@@ -429,6 +523,8 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
         instructorsAsync.hasError ||
         timeslotsAsync.hasError;
     dailyAvailabilitiesAsync.hasError; // 追加
+    gradesAsync.hasError || // ★ 追加
+        schoolsAsync.hasError; // ★ 追加
 
     return Scaffold(
       appBar: AppBar(
@@ -453,7 +549,7 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
       body: Row(
         children: [
           Expanded(
-            flex: 7,
+            flex: 12,
             child: isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : hasError
@@ -466,6 +562,8 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
                     studentsAsync.value ?? [],
                     subjectsAsync.value ?? [],
                     dailyAvailabilitiesAsync.value ?? [], // 追加
+                    gradesAsync.value ?? [], // ★ 追加
+                    schoolsAsync.value ?? [], // ★ 追加
                   ),
           ),
           Expanded(flex: 3, child: _buildTaskPanel()),
@@ -482,9 +580,11 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
     List<Student> students,
     List<Subject> subjects,
     List<DailyAvailability> dailyAvailabilities, // ★ 引数に追加
+    List<Grade> grades, // ★ 追加
+    List<School> schools, // ★ 追加
   ) {
-    const double cellWidth = 150.0;
-    const double cellHeight = 80.0;
+    const double cellWidth = 180.0;
+    const double cellHeight = 95.0;
     const double headerHeight = 50.0;
     const double instructorColumnWidth = 100.0;
 
@@ -598,72 +698,51 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
+                      // ★★★ ここから下が、唯一の変更点です ★★★
                       children: lessonsInCell.map((lesson) {
-                        final studentName =
-                            studentMap[lesson.studentId] ?? '不明';
-                        final subjectName =
-                            subjectMap[lesson.subjectId] ?? '不明';
-                        final isAbsent = _isAbsentStatus(
-                          lesson.attendanceStatus,
-                        );
-                        final lessonColor = isAbsent
-                            ? Colors.red[100]
-                            : const Color.fromARGB(255, 113, 189, 251);
-                        final lessonTextStyle = TextStyle(
-                          fontSize: 11,
-                          decoration: isAbsent
-                              ? TextDecoration.lineThrough
-                              : TextDecoration.none,
-                        );
-
-                        // ★ 追加: 授業セルをDraggableでラップ
                         return Draggable<Lesson>(
-                          // ★ data: ドラッグするデータを設定 (Lessonオブジェクトそのもの)
                           data: lesson,
-                          // ★ feedback: ドラッグ中に表示されるウィジェット
                           feedback: Material(
                             elevation: 4.0,
                             child: Container(
-                              width: cellWidth - 4, // paddingを考慮
+                              width: cellWidth - 4,
                               height:
-                                  cellHeight / lessonsInCell.length -
-                                  2, // paddingを考慮
-                              color: lessonColor,
-                              padding: const EdgeInsets.all(2),
-                              child: Center(
-                                child: Text(
-                                  '$studentName / $subjectName',
-                                  textAlign: TextAlign.center,
-                                  style: lessonTextStyle,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                  cellHeight /
+                                      (lessonsInCell.length > 1 ? 2 : 1) -
+                                  4,
+                              alignment: Alignment.center,
+                              child: _buildLessonCard(
+                                lesson,
+                                students,
+                                subjects,
+                                grades,
+                                schools,
                               ),
                             ),
                           ),
-                          // ★ child: ドラッグされていない通常時に表示されるウィジェット
+                          childWhenDragging: Container(
+                            // ドラッグ中は元の場所に空白を表示
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(4),
+                              color: Colors.black.withOpacity(0.1),
+                            ),
+                          ),
                           child: Expanded(
                             child: GestureDetector(
                               onTap: () => _showLessonActionDialog(lesson),
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(vertical: 1),
-                                padding: const EdgeInsets.all(2),
-                                color: lessonColor,
-                                child: Tooltip(
-                                  message:
-                                      '$studentName / $subjectName ${isAbsent ? "(欠席)" : ""}',
-                                  child: Text(
-                                    '$studentName / $subjectName',
-                                    textAlign: TextAlign.center,
-                                    style: lessonTextStyle,
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 2,
-                                  ),
-                                ),
+                              // ★ 古いText表示から、新しい授業カードに変更
+                              child: _buildLessonCard(
+                                lesson,
+                                students,
+                                subjects,
+                                grades,
+                                schools,
                               ),
                             ),
                           ),
                         );
                       }).toList(),
+                      // ★★★ ここまで ★★★
                     ),
                   );
                 },

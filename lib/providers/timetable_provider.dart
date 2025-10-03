@@ -110,6 +110,7 @@ final absentLessonsProvider = Provider.autoDispose<List<Lesson>>((ref) {
     error: (e, s) => [],
   );
 });
+
 // ... (既存のunassignedLessonsProviderなどのコードはそのまま) ...
 
 // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
@@ -194,9 +195,15 @@ final courseApplicationsProvider = StreamProvider<List<CourseApplication>>((
             .toList(),
       );
 });
-final schoolsProvider = FutureProvider<List<School>>((ref) {
-  final repository = ref.watch(timetableRepositoryProvider);
-  return repository.getSchools();
+// ★★★ 校舎リストを取得するProvider ★★★
+final schoolsProvider = StreamProvider<List<School>>((ref) {
+  return FirebaseFirestore.instance
+      .collection('schools')
+      .snapshots()
+      .map(
+        (snapshot) =>
+            snapshot.docs.map((doc) => School.fromFirestore(doc)).toList(),
+      );
 });
 
 // 全ての年間カレンダーパターンを提供するProvider
@@ -211,19 +218,18 @@ final annualCalendarPatternsProvider =
 // ★ ファイルの末尾に、以下のProviderを追加します
 // ★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★★
 
-// 全ての学年リストを提供するProvider
-final gradesProvider = FutureProvider<List<Grade>>((ref) {
-  // Repositoryにメソッドがなくても、ここで直接Firestoreを叩くことも可能
-  final firestore = ref.watch(firestoreProvider);
-  return firestore
+// ★★★ 学年リストを取得するProvider ★★★
+final gradesProvider = StreamProvider<List<Grade>>((ref) {
+  return FirebaseFirestore.instance
       .collection('grades')
-      .orderBy('orderIndex')
-      .get()
-      .then(
+      .orderBy('orderIndex') // orderIndexで並び替え
+      .snapshots()
+      .map(
         (snapshot) =>
             snapshot.docs.map((doc) => Grade.fromFirestore(doc)).toList(),
       );
 });
+
 // 【生徒別】特定の生徒の、全ての授業（配置済み・未配置・欠席など）を取得するProvider
 final studentLessonsProvider = StreamProvider.family<List<Lesson>, String>((
   ref,
