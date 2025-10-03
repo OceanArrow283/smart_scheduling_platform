@@ -28,10 +28,14 @@ final dailyLessonsProvider = StreamProvider.autoDispose
           .collection('lessons')
           .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
           .where('date', isLessThan: Timestamp.fromDate(endOfDay))
+          // ★ Firestoreの制約上、'!='での絞り込みは一度データを取得してから行います
           .snapshots()
           .map(
-            (snapshot) =>
-                snapshot.docs.map((doc) => Lesson.fromFirestore(doc)).toList(),
+            (snapshot) => snapshot.docs
+                .map((doc) => Lesson.fromFirestore(doc))
+                // ★★★ ここで「振替済」の授業を除外 ★★★
+                .where((lesson) => lesson.attendanceStatus != '振替済')
+                .toList(),
           );
     });
 
@@ -108,6 +112,7 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
         return '振替';
       case 'makeup_done':
         return '振替済';
+
       // 日本語表記ならそのまま返す
       case '未実施':
       case '出席':

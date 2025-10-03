@@ -15,6 +15,7 @@ import '../models/course_application_model.dart'; // 講習モデルをインポ
 import '../models/school_model.dart';
 import '../models/annual_calendar_pattern_model.dart';
 import '../models/grade_model.dart'; // grade_modelをインポート
+import 'package:smart_scheduling_platform/models/date_range_model.dart'; // ★ 新しく追加
 
 /*
  * Riverpod Providers
@@ -327,6 +328,133 @@ final dailyLessonsProvider = StreamProvider.family<List<Lesson>, DateTime>((
       .collection('lessons')
       .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
       .where('date', isLessThan: Timestamp.fromDate(endOfDay))
+      .snapshots()
+      .map(
+        (snapshot) =>
+            snapshot.docs.map((doc) => Lesson.fromFirestore(doc)).toList(),
+      );
+});
+
+/// ★ Provider: 特定の生徒の、指定された期間内の授業リストを取得
+final lessonsForStudentProvider = StreamProvider.autoDispose
+    .family<List<Lesson>, ({String studentId, DateRange range})>((ref, params) {
+      final startTimestamp = Timestamp.fromDate(params.range.start);
+      final endTimestamp = Timestamp.fromDate(params.range.end);
+
+      return FirebaseFirestore.instance
+          .collection('lessons')
+          .where('studentId', isEqualTo: params.studentId)
+          .where('date', isGreaterThanOrEqualTo: startTimestamp)
+          .where('date', isLessThan: endTimestamp)
+          .snapshots()
+          .map(
+            (snapshot) =>
+                snapshot.docs.map((doc) => Lesson.fromFirestore(doc)).toList(),
+          );
+    });
+
+// lib/providers/timetable_provider.dart
+
+// ... (ファイルの末尾に追記) ...
+
+/// ★ Provider: 特定の生徒の「未配置」授業リストを取得
+final unassignedLessonsForStudentProvider = StreamProvider.autoDispose
+    .family<List<Lesson>, String>((ref, studentId) {
+      return FirebaseFirestore.instance
+          .collection('lessons')
+          .where('studentId', isEqualTo: studentId)
+          .where('instructorId', isEqualTo: '') // 講師が未定
+          .snapshots()
+          .map(
+            (snapshot) =>
+                snapshot.docs.map((doc) => Lesson.fromFirestore(doc)).toList(),
+          );
+    });
+// lib/providers/timetable_provider.dart
+
+// ... (ファイルの末尾に追記) ...
+
+/// ★ Provider: 特定の講師の、指定された期間内の授業リストを取得
+final lessonsForInstructorProvider = StreamProvider.autoDispose
+    .family<List<Lesson>, ({String instructorId, DateRange range})>((
+      ref,
+      params,
+    ) {
+      // instructorIdが空の場合は空のリストを返す
+      if (params.instructorId.isEmpty) {
+        return Stream.value([]);
+      }
+
+      final startTimestamp = Timestamp.fromDate(params.range.start);
+      final endTimestamp = Timestamp.fromDate(params.range.end);
+
+      return FirebaseFirestore.instance
+          .collection('lessons')
+          .where('instructorId', isEqualTo: params.instructorId)
+          .where('date', isGreaterThanOrEqualTo: startTimestamp)
+          .where('date', isLessThan: endTimestamp)
+          .snapshots()
+          .map(
+            (snapshot) =>
+                snapshot.docs.map((doc) => Lesson.fromFirestore(doc)).toList(),
+          );
+    });
+
+/// ★ Provider: 特定のユーザー(講師 or 生徒)の、指定された期間内の勤務/受講可能時間を取得
+final availabilitiesForUserProvider = StreamProvider.autoDispose
+    .family<List<DailyAvailability>, ({String userId, DateRange range})>((
+      ref,
+      params,
+    ) {
+      if (params.userId.isEmpty) {
+        return Stream.value([]);
+      }
+
+      final startTimestamp = Timestamp.fromDate(params.range.start);
+      final endTimestamp = Timestamp.fromDate(params.range.end);
+
+      // 'daily_slots'サブコレクションに対して横断的にクエリを実行
+      return FirebaseFirestore.instance
+          .collectionGroup('daily_slots')
+          .where('userId', isEqualTo: params.userId)
+          .where('date', isGreaterThanOrEqualTo: startTimestamp)
+          .where('date', isLessThan: endTimestamp)
+          .snapshots()
+          .map(
+            (snapshot) => snapshot.docs
+                .map((doc) => DailyAvailability.fromFirestore(doc))
+                .toList(),
+          );
+    });
+// lib/providers/timetable_provider.dart
+
+// ... (ファイルの末尾に追記) ...
+
+/// ★ Provider: 特定の生徒の「欠席」授業リストを取得
+final absentLessonsForStudentProvider = StreamProvider.autoDispose
+    .family<List<Lesson>, String>((ref, studentId) {
+      return FirebaseFirestore.instance
+          .collection('lessons')
+          .where('studentId', isEqualTo: studentId)
+          .where('attendanceStatus', isEqualTo: '欠席')
+          .snapshots()
+          .map(
+            (snapshot) =>
+                snapshot.docs.map((doc) => Lesson.fromFirestore(doc)).toList(),
+          );
+    });
+
+// lib/providers/timetable_provider.dart に追記
+
+/// Provider: 指定された期間の「すべての」授業を取得する
+final allLessonsProvider = StreamProvider.family<List<Lesson>, DateRange>((
+  ref,
+  range,
+) {
+  return FirebaseFirestore.instance
+      .collection('lessons')
+      .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(range.start))
+      .where('date', isLessThan: Timestamp.fromDate(range.end))
       .snapshots()
       .map(
         (snapshot) =>

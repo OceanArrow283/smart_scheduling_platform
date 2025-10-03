@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-// ignore: unused_import
+
 import '../models/instructor_model.dart';
 import '../providers/timetable_provider.dart';
-// import 'instructor_timetable_screen.dart'; // 次のステップで作成
+import 'instructor_timetable_screen.dart'; // ★ 作成済みのファイルをインポート
 
 class InstructorChooserScreen extends ConsumerWidget {
   const InstructorChooserScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 講師データを取得
     final instructorsAsync = ref.watch(instructorsProvider);
 
     return Scaffold(
@@ -19,7 +18,7 @@ class InstructorChooserScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => const Center(child: Text('データの読み込みに失敗しました')),
         data: (instructors) {
-          // TODO: 必要であれば、ここで講師をステータスなどでフィルタリング・ソートする
+          // '勤務'ステータスの講師のみをリストアップ
           final activeInstructors = instructors
               .where((i) => i.status == '勤務')
               .toList();
@@ -36,11 +35,15 @@ class InstructorChooserScreen extends ConsumerWidget {
                 title: Text(instructor.name),
                 trailing: const Icon(Icons.arrow_forward_ios),
                 onTap: () {
-                  // TODO: ここから instructor_timetable_screen.dart へ instructor.id を渡して遷移する
-                  print('選択された講師: ${instructor.name} (ID: ${instructor.id})');
-                  // Navigator.of(context).push(MaterialPageRoute(
-                  //   builder: (context) => InstructorTimetableScreen(instructorId: instructor.id),
-                  // ));
+                  // --- ▼▼▼ ここを修正 ▼▼▼ ---
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => InstructorTimetableScreen(
+                        instructor: instructor, // instructorオブジェクトを渡す
+                      ),
+                    ),
+                  );
+                  // --- ▲▲▲ ここまで ▲▲▲ ---
                 },
               );
             },

@@ -78,12 +78,12 @@ class StudentChooserScreen extends ConsumerWidget {
                 title: Text(student.name),
                 trailing: const Icon(Icons.arrow_forward_ios),
                 onTap: () {
-                  Navigator.of(context).push(
+                  // 生徒を選択したときの処理
+                  Navigator.push(
+                    context,
                     MaterialPageRoute(
-                      builder: (context) => StudentTimetableScreen(
-                        studentId: student.id,
-                        studentName: student.name,
-                      ),
+                      builder: (context) =>
+                          StudentTimetableScreen(student: student),
                     ),
                   );
                 },

@@ -22,6 +22,8 @@ import 'absent_lessons_screen.dart';
 import 'student_chooser_screen.dart';
 import 'instructor_chooser_screen.dart';
 import 'master_timetable_screen.dart';
+import 'report_list_screen.dart';
+import 'package:smart_scheduling_platform/screens/counter_chooser_screen.dart'; // ★ 追加
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -49,6 +51,8 @@ class HomeScreen extends StatelessWidget {
       _MenuItem("講習申込", Icons.assignment, const CourseApplicationScreen()),
       _MenuItem("講習期間", Icons.date_range, const CoursePeriodsScreen()),
       _MenuItem("申込管理", Icons.rule, const ApplicationListScreen()),
+      _MenuItem("稼働率レポート", Icons.bar_chart, const ReportListScreen()),
+      _MenuItem("授業集計", Icons.calculate, const CounterChooserScreen()), // ★ 追加
     ];
 
     final screenWidth = MediaQuery.of(context).size.width;
