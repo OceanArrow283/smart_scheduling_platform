@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart';
 
 class AddInstructorScreen extends StatefulWidget {
   const AddInstructorScreen({super.key});
@@ -65,6 +66,8 @@ class _AddInstructorScreenState extends State<AddInstructorScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('新しい講師を登録')),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
+
       body: Padding(
         padding: const EdgeInsets.all(20.0),
         child: Column(

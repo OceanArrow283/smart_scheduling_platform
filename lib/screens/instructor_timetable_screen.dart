@@ -15,6 +15,7 @@ import 'package:smart_scheduling_platform/models/student_model.dart';
 import 'package:smart_scheduling_platform/models/subject_model.dart';
 import 'package:smart_scheduling_platform/models/timeslot_model.dart';
 import 'package:smart_scheduling_platform/providers/timetable_provider.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart';
 
 class InstructorTimetableScreen extends ConsumerStatefulWidget {
   final Instructor instructor;
@@ -168,6 +169,8 @@ class _InstructorTimetableScreenState
 
     return Scaffold(
       appBar: AppBar(title: Text('${widget.instructor.name}先生の時間割')),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
+
       body: Column(
         children: [
           Padding(

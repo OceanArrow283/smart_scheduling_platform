@@ -32,6 +32,8 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   # Firebase関連パッケージを互換性のある最新バージョンに更新
+  flutter_localizations:
+    sdk: flutter
   firebase_core: ^4.1.1
   firebase_auth: ^6.1.0
   cloud_firestore: ^6.0.2

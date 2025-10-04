@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_scheduling_platform/models/student_model.dart';
 import 'package:smart_scheduling_platform/providers/timetable_provider.dart';
 import 'package:smart_scheduling_platform/screens/lesson_counter_screen.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart';
 
 class CounterChooserScreen extends ConsumerWidget {
   const CounterChooserScreen({super.key});
@@ -16,6 +17,7 @@ class CounterChooserScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('集計対象を選択')),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
       // TODO: 将来的に講師リストもタブで追加する
       body: studentsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),

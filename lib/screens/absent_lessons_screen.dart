@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart';
 // ignore: unused_import
 import '../models/lesson_model.dart';
 import '../providers/timetable_provider.dart';
@@ -21,6 +22,8 @@ class AbsentLessonsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('欠席授業一覧')),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
+
       body: (studentsAsync.isLoading || subjectsAsync.isLoading)
           // マスターデータの読み込み中はインジケータを表示
           ? const Center(child: CircularProgressIndicator())

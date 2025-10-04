@@ -175,6 +175,7 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? '生徒情報の編集' : '新しい生徒を登録'),
+
         actions: [
           if (_isEditing)
             IconButton(

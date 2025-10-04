@@ -17,6 +17,7 @@ import 'package:smart_scheduling_platform/screens/lesson_detail_screen.dart';
 import '../models/daily_availability_model.dart'; // ★ 追加: 日別可能時間モデル
 import '../models/grade_model.dart';
 import '../models/school_model.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart'; // ★ 1. これを追加
 
 /// ★ グローバルProvider: 日別の授業
 final dailyLessonsProvider = StreamProvider.autoDispose
@@ -551,6 +552,7 @@ class _MasterTimetableScreenState extends ConsumerState<MasterTimetableScreen> {
           ),
         ],
       ),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
       body: Row(
         children: [
           Expanded(

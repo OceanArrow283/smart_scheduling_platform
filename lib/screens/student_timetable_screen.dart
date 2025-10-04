@@ -15,6 +15,7 @@ import 'package:smart_scheduling_platform/models/subject_model.dart';
 import 'package:smart_scheduling_platform/models/timeslot_model.dart';
 import 'package:smart_scheduling_platform/models/student_model.dart';
 import 'package:smart_scheduling_platform/providers/timetable_provider.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart'; // ★ 1. これを追加
 
 /// Provider: 選択されている講師を管理する
 final selectedInstructorProvider = StateProvider<Instructor?>((ref) => null);
@@ -198,6 +199,7 @@ class _StudentTimetableScreenState
 
     return Scaffold(
       appBar: AppBar(title: Text('${widget.student.name}さんの時間割')),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
       body: Column(
         children: [
           // 週ナビゲーション

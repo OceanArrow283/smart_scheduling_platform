@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:collection/collection.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart';
 import '../models/lesson_model.dart';
 
 // ★ 1. 計算結果を保持するための、新しいデータクラスを定義
@@ -100,6 +101,8 @@ class _ReportListScreenState extends ConsumerState<ReportListScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('稼働率レポート')),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
+
       body: Column(
         children: [
           // --- 日付選択エリア ---

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart';
 import '../models/lesson_model.dart';
 
 class AddLessonScreen extends StatefulWidget {
@@ -229,6 +230,8 @@ class _AddLessonScreenState extends State<AddLessonScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(appBarTitle)),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
+
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : Form(

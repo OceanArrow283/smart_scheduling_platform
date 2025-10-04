@@ -7,6 +7,7 @@ import '../models/grade_model.dart';
 import '../providers/timetable_provider.dart';
 // import 'student_timetable_screen.dart'; // 次のステップで作成
 import 'student_timetable_screen.dart';
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart'; // ★ 1. これを追加
 
 class StudentChooserScreen extends ConsumerWidget {
   const StudentChooserScreen({super.key});
@@ -19,6 +20,8 @@ class StudentChooserScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('生徒を選択')),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
+
       body: (studentsAsync.isLoading || gradesAsync.isLoading)
           ? const Center(child: CircularProgressIndicator())
           : (studentsAsync.hasError || gradesAsync.hasError)

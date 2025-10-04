@@ -8,6 +8,7 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'package:flutter/foundation.dart';
 import 'package:google_fonts/google_fonts.dart'; // ★ 2. Google Fontsをインポート
 import 'screens/home_screen.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'; // ★ 1. これを追加
 
 // アプリのメイン関数
 void main() async {
@@ -54,6 +55,14 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Smart Scheduling Platform',
+      // --- ▼▼▼ ここから下のブロックを追記 ▼▼▼ ---
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('ja', 'JP')],
+      // --- ▲▲▲ ここまで ▲▲▲ ---
       theme: ThemeData(
         primarySwatch: Colors.blue,
         // 日本語表示が美しくなるNoto Sans JPフォントを適用

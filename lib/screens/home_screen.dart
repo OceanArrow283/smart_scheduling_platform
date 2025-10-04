@@ -24,6 +24,7 @@ import 'instructor_chooser_screen.dart';
 import 'master_timetable_screen.dart';
 import 'report_list_screen.dart';
 import 'package:smart_scheduling_platform/screens/counter_chooser_screen.dart'; // ★ 追加
+import 'package:smart_scheduling_platform/widgets/shortcut_drawer.dart'; // ★ 1. これを追加
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -88,6 +89,7 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
+      drawer: const ShortcutDrawer(), // ★ 2. これを追加
       body: Stack(
         children: [
           // オーロラ風の動的な背景を一番下に配置
